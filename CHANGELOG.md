@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.80] - 2026-11-28
+
+- Stash companion v0.2.18 stops slowing down saves in Stash. Saving a scene used to wait about 13 seconds, because the companion's hook listed Silo's plugin installations and ran a targeted Silo refresh before returning. All Silo follow-up work (recommendation notice, Watchlist collection update, targeted refresh) now runs as a background Stash task queued by the hook; only the quick JAVBeacon notice and enrichment stay in the save. If Stash cannot queue the task, the work runs inline so no change is skipped.
+- Fixed Silo writes that succeeded with HTTP 200 or 204 being logged as failures; any 2xx is now success (only 202 was accepted).
+
 ## [0.3.79] - 2026-11-14
 
 - The Watchlist status route raises `attention` only for a stuck export or an old pending change. An old incoming Stash event (kept for recovery when its item no longer exists in Silo) is shown as `oldest_incoming_age_seconds` for information instead of flagging every check.

@@ -137,3 +137,75 @@ class SelfCheckTests(unittest.TestCase):
         result = self.run_check(tag={"findTag": None}, silo={"/api/v2/system/info": {}, "/api/v2/admin/collections": {"items": []}})
         failed = {c["name"] for c in result["checks"] if not c["ok"]}
         self.assertEqual(failed, {"watchlist_tag_exists", "silo_watchlist_collections"})
+
+
+class SiloFollowupTests(unittest.TestCase):
+    SETTINGS = {"auto_enrich": True, "silo_url": "https://silo.example.com", "silo_api_key": "k", "refresh_silo_on_scene_update": True}
+
+    def run_hook(self, hook, queue_result=None, settings=None):
+        payload = {"args": {"mode": "hook", "hookContext": hook}}
+        queue = patch.object(plugin, "_stash_graphql", return_value=queue_result or {"runPluginTask": "job-1"})
+        with patch.object(plugin.json, "load", return_value=payload), patch.object(plugin, "_settings", return_value=settings or self.SETTINGS), \
+                patch.object(plugin, "_enrich_scene", return_value={"state": "noop"}) as enrich, queue as graphql, \
+                patch.object(plugin, "_notify_silo_recommendations") as notify, patch.object(plugin, "_sync_silo_watchlist_collection", return_value={"state": "x"}) as collection, \
+                patch.object(plugin, "_refresh_silo_scene", return_value={"state": "queued"}) as refresh:
+            result = plugin.main()["output"]
+        return result, enrich, graphql, notify, collection, refresh
+
+    def test_scene_save_queues_silo_work_instead_of_running_it(self):
+        result, enrich, graphql, notify, collection, refresh = self.run_hook({"id": "42", "type": "Scene.Update.Post", "inputFields": ["id", "title"]})
+        notify.assert_not_called(); collection.assert_not_called(); refresh.assert_not_called()
+        enrich.assert_called_once()
+        args = graphql.call_args.args[2]["args"]
+        self.assertEqual(args["mode"], "silo_followup")
+        self.assertEqual(args["hook"], {"id": "42", "type": "Scene.Update.Post", "inputFields": ["id", "title"]})
+        self.assertEqual(result["silo_followup"], "queued")
+
+    def test_queue_failure_falls_back_to_inline_work(self):
+        payload = {"args": {"mode": "hook", "hookContext": {"id": "42", "type": "Scene.Update.Post", "inputFields": ["title"]}}}
+        with patch.object(plugin.json, "load", return_value=payload), patch.object(plugin, "_settings", return_value=self.SETTINGS), patch.object(plugin, "_enrich_scene", return_value={}), \
+                patch.object(plugin, "_stash_graphql", side_effect=RuntimeError("queue down")), patch.object(plugin, "_notify_silo_recommendations") as notify, \
+                patch.object(plugin, "_sync_silo_watchlist_collection", return_value={}), patch.object(plugin, "_refresh_silo_scene", return_value={"state": "queued"}) as refresh:
+            plugin.main()
+        notify.assert_called_once(); refresh.assert_called_once()
+
+    def test_without_silo_nothing_is_queued(self):
+        result, _e, graphql, *_ = self.run_hook({"id": "42", "type": "Scene.Update.Post"}, settings={"auto_enrich": True})
+        graphql.assert_not_called()
+        self.assertEqual(result["silo_followup"], "disabled")
+
+    def test_followup_mode_does_all_silo_work(self):
+        payload = {"args": {"mode": "silo_followup", "hook": {"id": "42", "type": "Scene.Update.Post", "inputFields": ["title"]}}}
+        with patch.object(plugin.json, "load", return_value=payload), patch.object(plugin, "_settings", return_value=self.SETTINGS), \
+                patch.object(plugin, "_notify_silo_recommendations", return_value={"state": "ok"}) as notify, patch.object(plugin, "_sync_silo_watchlist_collection", return_value={"state": "ok"}) as collection, \
+                patch.object(plugin, "_refresh_silo_scene", return_value={"state": "queued"}) as refresh:
+            out = plugin.main()["output"]
+        notify.assert_called_once(); collection.assert_called_once(); refresh.assert_called_once()
+        self.assertEqual(out["silo_refresh"], {"state": "queued"})
+
+    def test_followup_for_destroyed_scene_skips_refresh(self):
+        payload = {"args": {"mode": "silo_followup", "hook": {"id": "42", "type": "Scene.Destroy.Post"}}}
+        with patch.object(plugin.json, "load", return_value=payload), patch.object(plugin, "_settings", return_value=self.SETTINGS), \
+                patch.object(plugin, "_notify_silo_recommendations", return_value={}), patch.object(plugin, "_sync_silo_watchlist_collection", return_value={}), \
+                patch.object(plugin, "_refresh_silo_scene") as refresh:
+            plugin.main()
+        refresh.assert_not_called()
+
+
+class SiloPostStatusTests(unittest.TestCase):
+    def post(self, status):
+        class Resp:
+            def __init__(self): self.status = status
+            def read(self): return b'{"ok":true}'
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        with patch.object(plugin.urllib.request, "urlopen", return_value=Resp()):
+            return plugin._silo_post({"silo_url": "https://silo.example.com", "silo_api_key": "k"}, "/x", {})
+
+    def test_any_2xx_is_success(self):
+        for status in (200, 201, 202, 204):
+            self.assertEqual(self.post(status), {"ok": True})
+
+    def test_non_2xx_is_failure(self):
+        with self.assertRaises(RuntimeError):
+            self.post(302)

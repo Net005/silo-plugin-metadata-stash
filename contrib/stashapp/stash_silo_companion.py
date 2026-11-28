@@ -454,7 +454,7 @@ def _silo_post(settings, path, body):
         headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            if response.status != 202:
+            if not 200 <= response.status < 300:
                 raise RuntimeError(f"Silo refresh returned HTTP {response.status}")
             return _json_response(response)
     except urllib.error.HTTPError as error:
@@ -709,6 +709,47 @@ def _self_check(payload, settings):
     return {"status": "ok" if all(c["ok"] for c in checks) else "attention", "read_only": True, "checks": checks}
 
 
+def _silo_followup(payload, settings, hook):
+    """Silo-side work after a Stash change. It talks to Silo several times
+    (about 13 seconds in practice), so it runs as a background Stash task and
+    never inside the save that triggered it."""
+    out = {}
+    try:
+        out["recommendations"] = _notify_silo_recommendations(payload, settings, hook)
+    except Exception as error:
+        out["recommendations"] = {"state": "error", "error": str(error)}
+    if str(hook.get("type") or "").startswith("Performer."):
+        return out
+    try:
+        out["silo_collection"] = _sync_silo_watchlist_collection(payload, settings, hook)
+    except Exception as error:
+        out["silo_collection"] = {"state": "error", "error": str(error)}
+        _log("Silo WatchList collection update failed: " + str(error))
+    if hook.get("type") == "Scene.Destroy.Post" or not _bool(settings.get("refresh_silo_on_scene_update"), True):
+        out["silo_refresh"] = {"state": "disabled"}
+    else:
+        try:
+            out["silo_refresh"] = _refresh_silo_scene(payload, settings, str(hook.get("id") or ""))
+        except Exception as error:
+            out["silo_refresh"] = {"state": "error", "error": str(error)}
+            _log("Silo targeted refresh failed: " + str(error))
+    return out
+
+
+def _queue_silo_followup(payload, settings, hook):
+    """Queue the Silo work and return at once. Falls back to running it inline
+    only if Stash cannot queue the task, so no change is silently skipped."""
+    if not (settings.get("silo_url") and settings.get("silo_api_key")):
+        return "disabled", None
+    trimmed = {key: hook[key] for key in ("id", "type", "inputFields") if key in hook}
+    try:
+        queued = _stash_graphql(payload, 'mutation($plugin:ID!,$args:Map!){runPluginTask(plugin_id:$plugin,description:"Sync change to Silo",args_map:$args)}', {"plugin": PLUGIN_ID, "args": {"mode": "silo_followup", "hook": trimmed}})
+        return "queued", queued.get("runPluginTask")
+    except Exception as error:
+        _log("could not queue Silo follow-up, running it inline: " + str(error))
+        return "inline", _silo_followup(payload, settings, hook)
+
+
 def main():
     payload = json.load(sys.stdin)
     args = payload.get("args") or {}
@@ -720,6 +761,8 @@ def main():
         result = _sync_silo_watchlist_collection(payload, _settings(payload), {"id": scene_id, "type": "Scene.Update.Post", "inputFields": ["tag_ids"], **{key: args[key] for key in ("desired", "changed_at") if key in args}})
     elif mode == "scan":
         result = _scan(payload, _settings(payload), dry_run=_bool(args.get("dry_run"), True), start_page=args.get("start_page") or 1, start_index=args.get("start_index") or 0)
+    elif mode == "silo_followup":
+        result = _silo_followup(payload, _settings(payload), args.get("hook") or {})
     elif mode == "self_check":
         result = _self_check(payload, _settings(payload))
     elif mode == "subtitles":
@@ -738,23 +781,14 @@ def main():
             desired = any(str(tag.get("id")) == str(settings.get("watchlist_tag_id")) for tag in (scene or {}).get("tags") or [])
             queued = _stash_graphql(payload, 'mutation($plugin:ID!,$args:Map!){runPluginTask(plugin_id:$plugin,description:"Sync Watchlist change to Silo",args_map:$args)}', {"plugin": PLUGIN_ID, "args": {"mode": "watchlist_sync", "scene_id": scene_id, "desired": desired, "changed_at": datetime.now(timezone.utc).isoformat()}})
             return {"output": {"watchlist_job": queued.get("runPluginTask")}}
-        if settings.get("silo_url") and settings.get("silo_api_key"):
-            try:
-                _notify_silo_recommendations(payload, settings, hook)
-            except Exception:
-                pass
         if str(hook.get("type") or "").startswith("Performer."):
             # Performer favourites affect the weekly snapshot; never treat a
             # performer ID as a scene ID for enrichment or activity hooks.
+            _queue_silo_followup(payload, settings, hook)
             return {"output": {"recommendations": "deferred_to_weekly_snapshot"}}
         scene_id = hook.get("id") or (hook.get("input") or {}).get("id")
         if not scene_id:
             raise RuntimeError("scene hook did not include an ID")
-        try:
-            silo_collection = _sync_silo_watchlist_collection(payload, settings, hook)
-        except Exception as error:
-            silo_collection = {"state": "error", "error": str(error)}
-            _log("Silo WatchList collection update failed: " + str(error))
         if settings.get("javbeacon_url") and settings.get("webhook_secret"):
             try:
                 realtime = features.request_realtime_sync(payload, args)
@@ -767,15 +801,10 @@ def main():
             enrichment = {"state": "disabled" if hook.get("type") != "Scene.Destroy.Post" else "destroyed"}
         else:
             enrichment = _enrich_scene(payload, settings, scene_id, dry_run=False, allow_cover=False)
-        if hook.get("type") == "Scene.Destroy.Post" or not _bool(settings.get("refresh_silo_on_scene_update"), True):
-            silo_refresh = {"state": "disabled"}
-        else:
-            try:
-                silo_refresh = _refresh_silo_scene(payload, settings, scene_id)
-            except Exception as error:
-                silo_refresh = {"state": "error", "error": str(error)}
-                _log("Silo targeted refresh failed: " + str(error))
-        result = {"realtime": realtime, "enrichment": enrichment, "silo_refresh": silo_refresh, "silo_collection": silo_collection}
+        followup_state, followup = _queue_silo_followup(payload, settings, hook)
+        result = {"realtime": realtime, "enrichment": enrichment, "silo_followup": followup_state}
+        if followup_state == "inline":
+            result.update(followup)
     else:
         raise RuntimeError("unknown task mode")
     if mode != "hook":

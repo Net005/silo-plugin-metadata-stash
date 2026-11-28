@@ -17,9 +17,10 @@ class RecommendationNotifications(unittest.TestCase):
     def test_performer_hook_does_not_write_or_enrich_scene(self):
         import io, json
         payload={"args":{"mode":"hook","hookContext":{"id":"42","type":"Performer.Update.Post"}}}
-        with patch.object(companion.sys,"stdin",io.StringIO(json.dumps(payload))), patch.object(companion,"_settings",return_value={"silo_url":"https://silo.example","silo_api_key":"secret"}), patch.object(companion,"_notify_silo_recommendations") as notify, patch.object(companion,"_enrich_scene") as enrich, patch.object(companion,"_sync_silo_watchlist_collection") as watchlist:
+        with patch.object(companion.sys,"stdin",io.StringIO(json.dumps(payload))), patch.object(companion,"_settings",return_value={"silo_url":"https://silo.example","silo_api_key":"secret"}), patch.object(companion,"_notify_silo_recommendations") as notify, patch.object(companion,"_stash_graphql",return_value={"runPluginTask":"job-1"}) as queued, patch.object(companion,"_enrich_scene") as enrich, patch.object(companion,"_sync_silo_watchlist_collection") as watchlist:
             result=companion.main()
-            notify.assert_called_once()
+            notify.assert_not_called()
+            queued.assert_called_once()
             enrich.assert_not_called()
             watchlist.assert_not_called()
             self.assertIn("recommendations",result["output"])
