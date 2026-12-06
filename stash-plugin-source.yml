@@ -1,8 +1,8 @@
 - id: stash-silo-companion
   name: Stash.Silo Companion
   version: 0.2.18
-  date: 2026-11-28 04:57:30
-  path: https://github.com/Net005/silo-plugin-metadata-stash/releases/download/v0.3.80/stash-silo-companion_v0.3.80.zip
-  sha256: cbb9ca7e0be73f5655c227febbb1b2671d81095e756a1975e80e48600b366fd4
+  date: 2026-12-06 15:38:15
+  path: https://github.com/Net005/silo-plugin-metadata-stash/releases/download/v0.3.81/stash-silo-companion_v0.3.81.zip
+  sha256: 36bca83cd13608949375079798b789dc599ccdaa9c428170e87e06c46c66b561
   metadata:
     description: Stash companion for Silo metadata, WatchList collection updates, and cached metadata migration.
