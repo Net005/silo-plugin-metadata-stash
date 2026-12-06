@@ -456,6 +456,7 @@ func (s *runtimeServer) backfillWatchlistLocked(ctx context.Context) (int, error
 	if e != nil {
 		return 0, e
 	}
+	s.wlRows = rows
 	native, nativeOrder, e := s.nativeWatchlistMembers(ctx)
 	if e != nil {
 		return 0, e
@@ -850,6 +851,24 @@ func (s *runtimeServer) applyWatchlistEvent(ctx context.Context, event *pluginv1
 	_, e = s.backfillWatchlistLocked(ctx)
 	return e
 }
+
+// The mirror is independent of Watchlist export health: its failures never
+// stop native changes from reaching Stash.
+func (s *runtimeServer) mirrorWatchlistAllCycle() error {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	e := s.mirrorWatchlistAll(ctx)
+	msg := ""
+	if e != nil {
+		msg = e.Error()
+	}
+	if msg == s.wlAllErr {
+		return nil // already reported
+	}
+	s.wlAllErr = msg
+	return e
+}
+
 func (s *runtimeServer) pollWatchlistExports() {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
@@ -857,6 +876,9 @@ func (s *runtimeServer) pollWatchlistExports() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		_, e := s.backfillWatchlist(ctx)
 		cancel()
+		if me := s.mirrorWatchlistAllCycle(); me != nil && s.task != nil {
+			s.task.log.Warn("All-libraries Watchlist mirror retry pending", "error", me)
+		}
 		escalate := s.wlHealth.record(e, time.Now())
 		if e != nil && s.task != nil {
 			if escalate {

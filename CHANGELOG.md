@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.82] - 2026-12-06
+
+- New collection **Stash - Watchlist All**: one Silo collection with every Stash Watchlist item from all selected libraries, newest added first, shared items listed once. The plugin creates it and keeps it in step with the per-library Watchlist collections (checked every few seconds, with a full comparison at least once a minute). It is a one-way mirror: the per-library Watchlists and the Stash tag stay the source, and manual edits to this collection are overwritten. Items that are unavailable in the libraries at that moment are skipped and retried. A failure here never affects Watchlist export to Stash.
+
 ## [0.3.81] - 2026-12-06
 
 - Files that Silo rejected below its match score floor no longer stay unplayable. When the single candidate is the exact Stash scene for the file (verified by exact path, library and release year) and the release already exists in Silo without a file, the automatic recovery applies that Stash identity to the item and retries the library's match queue. The symptom was a release visible in Silo whose playback returned 404 because no file was attached. It writes no files, so it also covers releases without an NFO sidecar, runs under the existing "Automatically recover unassociated Stash files" setting, and is limited to three attempts per file, six hours apart. Ambiguous or unverifiable cases are left alone.

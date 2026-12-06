@@ -31,7 +31,7 @@
 | --- | --- |
 | **Metadata & people** | Stash scene metadata, artwork and linked performer profiles in Silo. Exact matching skips ambiguous results. |
 | **Playback sync** | Active Silo playtime, completed plays and resume checkpoints sent to Stash, with duplicate protection. A separate worker imports Stash watched state into matched local Silo items. |
-| **Watchlist sync** | Stash tag changes and Silo Watchlist actions update the selected saved-filter collections. Re-adding an item moves it to the top. Changes queue for background sync and retry after failures. |
+| **Watchlist sync** | Stash tag changes and Silo Watchlist actions update the selected saved-filter collections. Re-adding an item moves it to the top. A read-only mirror collection, **Stash - Watchlist All**, lists every Watchlist item across libraries, newest first. Changes queue for background sync and retry after failures. |
 | **Saved-filter collections** | Selected Stash scene filters become Silo collections, with optional JAVBeacon release filters and rotating member artwork. |
 | **Artwork storage** | Cache selected posters and backdrops in Silo's local or S3 storage. Optional JAVBeacon adds conformed covers and cached screenshots. |
 | **Missing-file recovery** | Opt-in recovery for scanned Stash files with no catalog entry: verify exact identity and release date, create an absent per-file NFO and scan only that file. Existing sidecars and videos remain unchanged. |

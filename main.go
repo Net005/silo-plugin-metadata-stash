@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	legacyprovider "github.com/Net005/silo-plugin-metadata-stash/internal/legacyprovider"
 	legacytasks "github.com/Net005/silo-plugin-metadata-stash/internal/legacytasks"
@@ -44,6 +45,9 @@ type runtimeServer struct {
 	siloKey                                                  string
 	pollOnce                                                 sync.Once
 	watchlistMu                                              sync.Mutex
+	wlRows                                                   []watchlistCollection
+	wlAllID, wlAllSig, wlAllErr                              string
+	wlAllChecked                                             time.Time
 	watchlistPollOnce                                        sync.Once
 	wlHealth                                                 watchlistHealth
 	playtimePollOnce                                         sync.Once
