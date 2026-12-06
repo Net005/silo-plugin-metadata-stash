@@ -649,5 +649,9 @@ func (s *scheduledTaskServer) repairUnassociatedFiles(ctx context.Context) (map[
 			admitted++
 		}
 	}
-	return map[string]any{"status": "pending", "admitted": admitted, "pending": pending, "scan_failed": scanFailed, "queue_retried": queueRetried}, nil
+	stuckApplied, stuckRetried, err := s.repairStuckExactMatches(ctx, base, key, stash, queues, markers, save)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"status": "pending", "admitted": admitted, "pending": pending, "scan_failed": scanFailed, "queue_retried": queueRetried, "stuck_matches_applied": stuckApplied, "stuck_queue_retried": stuckRetried}, nil
 }

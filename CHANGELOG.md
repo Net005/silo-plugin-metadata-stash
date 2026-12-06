@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.81] - 2026-12-06
+
+- Files that Silo rejected below its match score floor no longer stay unplayable. When the single candidate is the exact Stash scene for the file (verified by exact path, library and release year) and the release already exists in Silo without a file, the automatic recovery applies that Stash identity to the item and retries the library's match queue. The symptom was a release visible in Silo whose playback returned 404 because no file was attached. It writes no files, so it also covers releases without an NFO sidecar, runs under the existing "Automatically recover unassociated Stash files" setting, and is limited to three attempts per file, six hours apart. Ambiguous or unverifiable cases are left alone.
+
 ## [0.3.80] - 2026-11-28
 
 - Stash companion v0.2.18 stops slowing down saves in Stash. Saving a scene used to wait about 13 seconds, because the companion's hook listed Silo's plugin installations and ran a targeted Silo refresh before returning. All Silo follow-up work (recommendation notice, Watchlist collection update, targeted refresh) now runs as a background Stash task queued by the hook; only the quick JAVBeacon notice and enrichment stay in the save. If Stash cannot queue the task, the work runs inline so no change is skipped.

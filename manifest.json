@@ -1,6 +1,6 @@
 {
   "plugin_id": "stash.metadata",
-  "version": "0.3.80",
+  "version": "0.3.81",
   "stay_running": true,
   "checksum": "__CHECKSUM__",
   "silo_api_version": "v1",
@@ -279,7 +279,7 @@
             "label": "Automatically recover unassociated Stash files",
             "control": "ADMIN_FORM_CONTROL_SWITCH",
             "default_value": false,
-            "description": "Checks every minute for orphan files rejected by the yearless matcher. Creates only absent per-file NFO metadata from one verified exact Stash file/date, then scans only that file. Requires writable media and private host state. Existing sidecars, videos and playback history are preserved; native matcher backoff still applies."
+            "description": "Checks every minute for orphan files rejected by the yearless matcher. Creates only absent per-file NFO metadata from one verified exact Stash file/date, then scans only that file. Requires writable media and private host state. Also links files that Silo rejected below its score floor when the single candidate is the exact Stash scene for that file path: it applies that Stash identity to the matching file-less item and retries the match queue, without writing files. Existing sidecars, videos and playback history are preserved; native matcher backoff still applies."
           }
         ]
       }

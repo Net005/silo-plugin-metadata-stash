@@ -111,6 +111,9 @@ func newOrphanFixture(t *testing.T) *orphanFixture {
 				w.WriteHeader(http.StatusAccepted)
 			}
 			body = map[string]any{"status": "accepted", "mode": "file", "library_id": "7"}
+		case "/api/v2/admin/metadata/items":
+			// Read-only lookup used by the stuck-match repair; no item exists here.
+			body = map[string]any{"items": []any{}, "page": map[string]any{"has_more": false}}
 		case "/api/v2/libraries/7/metadata-match-queue/retry":
 			if r.Method != "POST" {
 				t.Error("queue retry must use POST")
