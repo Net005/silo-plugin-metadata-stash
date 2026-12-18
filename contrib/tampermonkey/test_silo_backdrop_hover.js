@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createSiloFileReader, stashOrigin, sceneID } = require('./silo-backdrop-hover.user.js');
+const { createSiloFileReader, stashOrigin, sceneID, collapsedRating } = require('./silo-backdrop-hover.user.js');
 const storage = data => ({ getItem: k => data[k] || null, setItem: (k,v) => data[k]=v });
 const result = (status,data) => ({ status, ok: status>=200 && status<300, json: async()=>data });
 test('expired browser token refreshes once and retries with fresh authentication', async()=>{
@@ -151,4 +151,14 @@ test('person O badge hides missing, zero and invalid counts without guessing ide
   }),null);
  }
  assert.equal(await personOCount({plex_guid:'stash:42'},async()=>({findPerformer:{o_counter:7}})),7);
+});
+
+test('collapsed rating shows the whole checked star and its value, or the first star when unrated', () => {
+ assert.deepEqual(collapsedRating(null), { star: 1, label: '' });
+ assert.deepEqual(collapsedRating(NaN), { star: 1, label: '' });
+ assert.deepEqual(collapsedRating(1), { star: 1, label: '0.5' });
+ assert.deepEqual(collapsedRating(2), { star: 1, label: '1' });
+ assert.deepEqual(collapsedRating(7), { star: 4, label: '3.5' });
+ assert.deepEqual(collapsedRating(10), { star: 5, label: '5' });
+ assert.deepEqual(collapsedRating(0), { star: 1, label: '' });
 });

@@ -182,6 +182,16 @@ func (s *runtimeServer) artworkClient() *artworkClient {
 	defer s.mu.RUnlock()
 	return s.artwork
 }
+
+// When JAVBeacon artwork is configured but its lookup fails, a raw landscape
+// screenshot must not become the stored poster. The scene-cover route returns a
+// portrait crop once JAVBeacon answers.
+func (s *runtimeServer) posterFallback(id string, art *sceneArtwork) string {
+	if art == nil && id != "" && s.artworkClient().configured() {
+		return backendImagePath("/api/v1/integrations/silo/stash/scenes/" + url.PathEscape(id) + "/cover?variant=poster")
+	}
+	return ""
+}
 func (s *runtimeServer) sceneArtwork(ctx context.Context, id string) *sceneArtwork {
 	art, err := s.artworkClient().fetch(ctx, id)
 	if err != nil {
@@ -287,7 +297,11 @@ func (s *metadataServer) Search(ctx context.Context, req *pluginv1.SearchMetadat
 		}
 		if row != nil {
 			result := searchResult(*row)
-			if art := s.runtime.sceneArtwork(ctx, row.ID); art != nil {
+			art := s.runtime.sceneArtwork(ctx, row.ID)
+			if p := s.runtime.posterFallback(row.ID, art); p != "" {
+				result.ImageUrl = p
+			}
+			if art != nil {
 				result.ProviderIds = providerIDsWithRelease(row.ID, art.ReleaseID)
 				if art.PosterPath != "" {
 					result.ImageUrl = backendImagePath(art.PosterPath)
@@ -324,7 +338,11 @@ func (s *metadataServer) Search(ctx context.Context, req *pluginv1.SearchMetadat
 		}
 		for _, row := range rows {
 			result := searchResult(row)
-			if art := s.runtime.sceneArtwork(ctx, row.ID); art != nil {
+			art := s.runtime.sceneArtwork(ctx, row.ID)
+			if p := s.runtime.posterFallback(row.ID, art); p != "" {
+				result.ImageUrl = p
+			}
+			if art != nil {
 				result.ProviderIds = providerIDsWithRelease(row.ID, art.ReleaseID)
 				if art.PosterPath != "" {
 					result.ImageUrl = backendImagePath(art.PosterPath)
@@ -380,7 +398,11 @@ func (s *metadataServer) GetMetadata(ctx context.Context, req *pluginv1.GetMetad
 					}
 				}
 			}
-			if art := s.runtime.sceneArtwork(ctx, id); art != nil {
+			art := s.runtime.sceneArtwork(ctx, id)
+			if p := s.runtime.posterFallback(id, art); p != "" {
+				item.PosterPath = p
+			}
+			if art != nil {
 				if art.ReleaseID > 0 {
 					item.ProviderIds = providerIDsWithRelease(id, art.ReleaseID)
 				}

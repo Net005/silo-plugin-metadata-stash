@@ -14,7 +14,7 @@ A Tampermonkey userscript that adds Stash previews and compact controls to Silo,
 | **Person page** | Water-droplet O-count badge beside age for a linked Stash performer with a positive count. |
 | **Subtitles** | Compact **+ Sub** action for allowed libraries with missing or confirmed outdated subtitles. |
 | **Stash link** | Northeast arrow opens the exact matched scene in a new tab. Hover text: **Open in Stash**. |
-| **Rating** | One star and the selected rating at rest. Hover or keyboard focus reveals all five stars without widening the toolbar row. |
+| **Rating** | One whole star (the rated one) with its value at rest. Hover or keyboard focus expands all five stars in place and moves the neighbouring buttons aside instead of covering them. |
 | **Metadata** | Full release dates as `YYYY-MM-DD`; clickable genres and studios open exact library filters in a new tab. |
 | **Listed in Collections** | Row below **More Like This** showing every library or personal collection containing the release, styled like the native row. Each card opens that collection. Membership is read once from Silo's collection lists and refreshed every 10 minutes; the row is hidden when the release is in no collection. |
 | **Collection poster indicators** | On catalog grids (sections, collections, filters), library browse pages and person filmographies, watched releases keep Silo's green eye chip in the poster's bottom-left corner (Silo normally shows it only on hover), and releases with Stash O counts show the count in a matching chip. Requires the Stash connection for O counts; the chips hide while Silo's own hover buttons are shown. |

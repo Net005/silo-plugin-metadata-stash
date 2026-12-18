@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.83] - 2026-12-18
+
+- Posters: when JAVBeacon's artwork lookup fails during a metadata refresh or search (for example while JAVBeacon restarts), the plugin no longer stores the raw landscape Stash screenshot as the poster. It falls back to the portrait scene-cover route, so the next refresh yields a proper cover. Without JAVBeacon configured the screenshot is still used.
+- Userscript 1.7.4: the rating control fits Silo's current toolbar. Collapsed, it shows one whole star (the rated one, half-filled for half ratings) with the value as a small badge instead of a clipped half star. On hover or focus it expands in place and moves the neighbouring buttons aside instead of covering them.
+
 ## [0.3.82] - 2026-12-06
 
 - New collection **Stash - Watchlist All**: one Silo collection with every Stash Watchlist item from all selected libraries, newest added first, shared items listed once. The plugin creates it and keeps it in step with the per-library Watchlist collections (checked every few seconds, with a full comparison at least once a minute). It is a one-way mirror: the per-library Watchlists and the Stash tag stay the source, and manual edits to this collection are overwritten. Items that are unavailable in the libraries at that moment are skipped and retried. A failure here never affects Watchlist export to Stash.

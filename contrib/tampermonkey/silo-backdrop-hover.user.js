@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Silo Stash Backdrop Hover
 // @namespace    https://github.com/Net005/silo-plugin-metadata-stash
-// @version      1.7.3
+// @version      1.7.4
 // @downloadURL  https://raw.githubusercontent.com/Net005/silo-plugin-metadata-stash/main/contrib/tampermonkey/silo-backdrop-hover.user.js
 // @updateURL    https://raw.githubusercontent.com/Net005/silo-plugin-metadata-stash/main/contrib/tampermonkey/silo-backdrop-hover.user.js
 // @description  Stash backdrop previews, native Watchlist and O-count toolbar actions, library-scoped subtitle creation, a Listed in Collections row on item pages, and watched / O-count indicators plus Stash preview hover on catalog and filmography posters.
@@ -344,7 +344,14 @@
   function previewGridPage(pathname) {
     return pathname === '/catalog' || /^\/(person|library)\/[^/]+\/?$/.test(pathname);
   }
-  if (typeof module !== 'undefined' && module.exports) { module.exports = { previewGridPage, performerID, personOCount, createOCounter, parseCues, exactScene, createSiloFileReader, stashOrigin, sceneID, subtitleEligible, confirmSubtitleOverwrite, fullReleaseDate, metadataFilterHref, collectionHref, createCollectionIndex, createCardStateLoader }; return; }
+  // Silo's rating is ten half-star buttons (data-rating 1..10). Collapsed, the
+  // control shows one whole star: the checked one, or the first when unrated.
+  function collapsedRating(checked) {
+    const n = Number(checked);
+    if (!Number.isInteger(n) || n < 1 || n > 10) return { star: 1, label: '' };
+    return { star: Math.ceil(n / 2), label: String(n / 2) };
+  }
+  if (typeof module !== 'undefined' && module.exports) { module.exports = { collapsedRating, previewGridPage, performerID, personOCount, createOCounter, parseCues, exactScene, createSiloFileReader, stashOrigin, sceneID, subtitleEligible, confirmSubtitleOverwrite, fullReleaseDate, metadataFilterHref, collectionHref, createCollectionIndex, createCardStateLoader }; return; }
   let settings = { ...DEFAULTS, ...GM_getValue('settings', {}) };
   let current = null;
   const overviewStyle = document.createElement('style');
@@ -731,32 +738,41 @@
   }
   const toolbarStyle = document.createElement('style');
   toolbarStyle.textContent = '[data-stash-toolbar-acquiring] .detail-overflow-menu{visibility:hidden!important}[data-stash-watchlist-moved]{display:none!important}button[data-stash-watchlist][hidden],button[data-stash-subtitles][hidden],button[data-stash-o-count][hidden],a[data-stash-open][hidden]{display:none!important}';
-  // Keep Silo's actual radios and keyboard handlers. Expansion overlays the
-  // neighbouring space rather than changing the flex row's measured width.
+  // Keep Silo's actual radios and keyboard handlers. Collapsed, the control is a
+  // 44px round button showing one whole star; hovered or focused it grows in the
+  // toolbar row, moving its neighbours instead of covering them.
   toolbarStyle.textContent += `
     .item-detail-hero .detail-secondary-action:has(> .star-rating) {
-      position:relative;width:44px;height:44px;flex:0 0 44px;
+      position:relative;display:flex;align-items:center;height:44px;min-width:44px;flex:0 0 auto;
     }
     .item-detail-hero .detail-secondary-action > .star-rating {
-      position:absolute;left:0;top:0;height:44px;width:44px;
-      justify-content:center;padding:0;z-index:2;
+      contain:none;overflow:visible;position:relative;box-sizing:border-box;
+      height:44px;min-width:44px;justify-content:center;
     }
-    .item-detail-hero .detail-secondary-action:not(:hover):not(:focus-within) > .star-rating .star-rating-star {
+    .item-detail-hero .detail-secondary-action:not(:hover):not(:focus-within) > .star-rating {
+      width:44px;padding:0;
+    }
+    .item-detail-hero .detail-secondary-action:not(:hover):not(:focus-within) > .star-rating .star-rating-star:not([data-spm-pair]) {
       display:none;
     }
-    .item-detail-hero .detail-secondary-action:not(:hover):not(:focus-within) > .star-rating .star-rating-star[aria-checked="true"],
-    .item-detail-hero .detail-secondary-action:not(:hover):not(:focus-within) > .star-rating:not(:has([aria-checked="true"])) .star-rating-star:first-child {
-      display:inline-flex;align-items:center;gap:3px;
-    }
-    .item-detail-hero .detail-secondary-action:not(:hover):not(:focus-within) > .star-rating .star-rating-star[aria-checked="true"]::after {
-      content:attr(data-rating);font-size:12px;font-weight:600;
-    }
-    .item-detail-hero .detail-secondary-action:is(:hover,:focus-within) > .star-rating {
-      width:max-content;min-width:44px;padding:0 10px;z-index:20;
-      background:var(--color-background,#18181b);box-shadow:0 4px 16px #0006;
+    .item-detail-hero .detail-secondary-action:not(:hover):not(:focus-within) > .star-rating[data-spm-stars]::after {
+      content:attr(data-spm-stars);position:absolute;top:5px;right:6px;
+      font-size:10px;font-weight:700;line-height:1;color:#facc15;pointer-events:none;
     }
   `;
   document.head.append(toolbarStyle);
+  function syncRatingCollapsed() {
+    for (const group of document.querySelectorAll('.item-detail-hero .star-rating')) {
+      const stars = [...group.querySelectorAll('.star-rating-star')];
+      const checked = stars.find(star => star.getAttribute('aria-checked') === 'true');
+      const { star: shown, label } = collapsedRating(checked?.dataset.rating);
+      for (const star of stars) {
+        const on = Math.ceil(Number(star.dataset.rating) / 2) === shown;
+        if (on !== star.hasAttribute('data-spm-pair')) star.toggleAttribute('data-spm-pair', on);
+      }
+      if ((group.dataset.spmStars || '') !== label) { if (label) group.dataset.spmStars = label; else delete group.dataset.spmStars; }
+    }
+  }
   function reconcileToolbar() {
     const id = itemID(), more = document.querySelector('.item-detail-hero button[aria-label="More actions"]');
     if (!id || !more) { toolbar?.dispose(); toolbar = null; return; }
@@ -1258,6 +1274,7 @@
     reconcileReleaseDate();
     reconcileCollections();
     reconcileToolbar();
+    syncRatingCollapsed();
     const id = itemID(), hero = document.querySelector('.item-detail-hero');
     const backdrop = hero?.querySelector('.hero-backdrop-artwork');
     if (!id || !settings.enabled || !hero || !backdrop || (hero.dataset.variant && hero.dataset.variant !== 'full')) { dispose(); return; }
@@ -1266,7 +1283,8 @@
   }
   let pending = false;
   new MutationObserver(() => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; reconcile(); }); } }).observe(document.body, { childList: true, subtree: true });
-  setInterval(() => { if (current?.id !== itemID()) reconcile(); }, 500);
+  setInterval(() => { syncRatingCollapsed(); if (current?.id !== itemID()) reconcile(); }, 500);
+  document.addEventListener('click', () => setTimeout(syncRatingCollapsed, 60), true);
   window.addEventListener('pagehide', () => { dispose(); toolbar?.dispose(); toolbar = null; });
   reconcile();
 })();
